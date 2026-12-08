@@ -1,9 +1,9 @@
 "use client";
 
-import { Search, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FarmLogoAvatar } from "@/components/ui/FarmLogoAvatar";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
@@ -48,6 +48,22 @@ export default function HomePageClient({
   const [searchQuery, setSearchQuery] = useState("");
   const hasListings = listings.length > 0;
   const featuredList = featured ?? [];
+  const featuredRef = useRef<HTMLDivElement>(null);
+  const [featuredIndex, setFeaturedIndex] = useState(0);
+
+  function showFeatured(index: number) {
+    const row = featuredRef.current;
+    const card = row?.children[index] as HTMLElement | undefined;
+    if (!row || !card) return;
+    row.scrollTo({ left: card.offsetLeft - row.offsetLeft - 16, behavior: "smooth" });
+  }
+
+  function onFeaturedScroll() {
+    const row = featuredRef.current;
+    if (!row || featuredList.length < 2) return;
+    const max = row.scrollWidth - row.clientWidth;
+    setFeaturedIndex(max > 0 && row.scrollLeft > max / 2 ? 1 : 0);
+  }
   const [showDeletedNotice, setShowDeletedNotice] = useState(accountDeleted);
 
   function goToBrowseSearch(term?: string) {
@@ -306,8 +322,12 @@ export default function HomePageClient({
       </section>
 
       {featuredList.length ? (
-        <section className="px-4 pt-4">
-          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4">
+        <section className="relative px-4 pt-4">
+          <div
+            ref={featuredRef}
+            onScroll={onFeaturedScroll}
+            className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4"
+          >
             {featuredList.map((featured) => (
               <div
                 key={featured.listingId}
@@ -384,6 +404,42 @@ export default function HomePageClient({
               </div>
             ))}
           </div>
+          {featuredList.length > 1 ? (
+            <>
+              {featuredIndex > 0 ? (
+                <button
+                  type="button"
+                  aria-label="Previous featured listing"
+                  onClick={() => showFeatured(0)}
+                  className="absolute left-2 top-[calc(1rem+90px)] hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur [@media(hover:hover)]:flex"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Next featured listing"
+                  onClick={() => showFeatured(1)}
+                  className="absolute right-2 top-[calc(1rem+90px)] hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur [@media(hover:hover)]:flex"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              )}
+              <div className="mt-2 flex justify-center gap-1.5">
+                {featuredList.map((item, idx) => (
+                  <button
+                    key={item.listingId}
+                    type="button"
+                    aria-label={`Show featured listing ${idx + 1}`}
+                    onClick={() => showFeatured(idx)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      featuredIndex === idx ? "w-4 bg-eden-gold" : "w-1.5 bg-[var(--text-tertiary)] opacity-50"
+                    }`}
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
         </section>
       ) : null}
 
