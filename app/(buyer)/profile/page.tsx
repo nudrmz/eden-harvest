@@ -253,6 +253,7 @@ export default function ProfilePage() {
               <div className="glass-card px-4">
                 <ProfileRow label="Seller verification" href="/admin/verifications" goldArrow />
                 <ProfileRow label="Campaign links & QR codes" href="/admin/campaigns" goldArrow />
+                <ProfileRow label="Featured listings" href="/admin/featured" goldArrow />
                 <ProfileRow label="Sellers (retire a farm)" href="/admin/sellers" goldArrow />
                 <ProfileRow label="Look up a user" href="/admin/users" goldArrow />
                 <ProfileRow label="Orders & payouts" href="/admin/orders" goldArrow />

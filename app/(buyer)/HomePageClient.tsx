@@ -23,7 +23,7 @@ import type {
 
 interface HomePageClientProps {
   listings: ListingDisplay[];
-  featured: FeaturedListingDisplay | null;
+  featured: FeaturedListingDisplay[];
   stats: HomeStatsDisplay;
   topVerifiedSellers: VerifiedSellerCard[];
   location: BuyerLocation;
@@ -47,6 +47,7 @@ export default function HomePageClient({
   const [activeCategory, setActiveCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const hasListings = listings.length > 0;
+  const featuredList = featured ?? [];
   const [showDeletedNotice, setShowDeletedNotice] = useState(accountDeleted);
 
   function goToBrowseSearch(term?: string) {
@@ -304,62 +305,71 @@ export default function HomePageClient({
         </div>
       </section>
 
-      {featured ? (
+      {featuredList.length ? (
         <section className="px-4 pt-4">
-          <div className="relative h-[180px] overflow-hidden rounded-2xl border border-white/10">
-            <div className="absolute inset-0 bg-gradient-to-br from-[#1f3f2d] via-[#142c20] to-[#0b140c]" />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_15%,rgba(245,196,66,0.25),transparent_40%)]" />
-            <div className="relative flex h-full flex-col p-4">
-              <span
-                className="w-fit rounded-full bg-[#F5C4422A] px-2 py-1 text-[length:calc(10px*var(--fs-small))] font-semibold uppercase tracking-wide text-eden-gold"
-                style={{ textShadow: "0 1px 3px rgba(0,0,0,0.45)" }}
+          <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4">
+            {featuredList.map((featured) => (
+              <div
+                key={featured.listingId}
+                className={`relative h-[180px] flex-none snap-start overflow-hidden rounded-2xl border border-white/10 ${
+                  featuredList.length > 1 ? "w-[86%]" : "w-full"
+                }`}
               >
-                {featured.tag}
-              </span>
-              <h2
-                className="mt-2 text-lg font-semibold"
-                style={{ color: "#ffffff", textShadow: "0 2px 8px rgba(0,0,0,0.55)" }}
-              >
-                {featured.productName}
-              </h2>
-              <p
-                className="text-xs"
-                style={{ color: "rgba(255,255,255,0.9)", textShadow: "0 1px 4px rgba(0,0,0,0.45)" }}
-              >
-                {featured.farmName} - {featured.flag} {featured.country}
-              </p>
-              <div className="mt-2 flex items-end justify-between">
-                <div>
-                  <p
-                    className="text-lg font-semibold text-eden-gold"
-                    style={{ textShadow: "0 1px 5px rgba(0,0,0,0.45)" }}
+                <div className="absolute inset-0 bg-gradient-to-br from-[#1f3f2d] via-[#142c20] to-[#0b140c]" />
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_15%,rgba(245,196,66,0.25),transparent_40%)]" />
+                <div className="relative flex h-full flex-col p-4">
+                  <span
+                    className="w-fit rounded-full bg-[#F5C4422A] px-2 py-1 text-[length:calc(10px*var(--fs-small))] font-semibold uppercase tracking-wide text-eden-gold"
+                    style={{ textShadow: "0 1px 3px rgba(0,0,0,0.45)" }}
                   >
-                    {featured.buyerPrice}
-                  </p>
+                    {featured.tag}
+                  </span>
+                  <h2
+                    className="mt-2 text-lg font-semibold"
+                    style={{ color: "#ffffff", textShadow: "0 2px 8px rgba(0,0,0,0.55)" }}
+                  >
+                    {featured.productName}
+                  </h2>
                   <p
                     className="text-xs"
-                    style={{ color: "rgba(255,255,255,0.82)", textShadow: "0 1px 3px rgba(0,0,0,0.4)" }}
+                    style={{ color: "rgba(255,255,255,0.9)", textShadow: "0 1px 4px rgba(0,0,0,0.45)" }}
                   >
-                    {featured.sellerPrice}
+                    {featured.farmName} - {featured.flag} {featured.country}
                   </p>
-                  <div className="mt-2 flex gap-1">
-                    {featured.seasonalMonths.map((month, idx) => (
-                      <span
-                        key={idx}
-                        className={`h-1.5 w-4 rounded-full ${month ? "bg-eden-gold" : "bg-white/15"}`}
-                      />
-                    ))}
+                  <div className="mt-2 flex items-end justify-between">
+                    <div>
+                      <p
+                        className="text-lg font-semibold text-eden-gold"
+                        style={{ textShadow: "0 1px 5px rgba(0,0,0,0.45)" }}
+                      >
+                        {featured.buyerPrice}
+                      </p>
+                      <p
+                        className="text-xs"
+                        style={{ color: "rgba(255,255,255,0.82)", textShadow: "0 1px 3px rgba(0,0,0,0.4)" }}
+                      >
+                        {featured.sellerPrice}
+                      </p>
+                      <div className="mt-2 flex gap-1">
+                        {featured.seasonalMonths.map((month, idx) => (
+                          <span
+                            key={idx}
+                            className={`h-1.5 w-4 rounded-full ${month ? "bg-eden-gold" : "bg-white/15"}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <Link
+                      href={`/listing/${featured.listingId}`}
+                      className="rounded-xl border border-[#2faf7e99] bg-[#25D36622] px-3 py-2 text-xs font-medium text-[#6BE79E]"
+                      style={{ textShadow: "0 1px 3px rgba(0,0,0,0.35)" }}
+                    >
+                      View listing
+                    </Link>
                   </div>
                 </div>
-                <Link
-                  href={`/listing/${featured.listingId}`}
-                  className="rounded-xl border border-[#2faf7e99] bg-[#25D36622] px-3 py-2 text-xs font-medium text-[#6BE79E]"
-                  style={{ textShadow: "0 1px 3px rgba(0,0,0,0.35)" }}
-                >
-                  View listing
-                </Link>
               </div>
-            </div>
+            ))}
           </div>
         </section>
       ) : null}

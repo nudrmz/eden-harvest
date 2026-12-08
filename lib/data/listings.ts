@@ -1,3 +1,4 @@
+import { MAX_FEATURED } from "@/lib/data/featured";
 import { createClient } from "@/lib/supabase/server";
 import { rotateListings } from "@/lib/data/shuffle";
 import { COUNTRY_COORDINATES } from "@/lib/data/country-coordinates";
@@ -654,17 +655,19 @@ export async function fetchHomePageData() {
   const recentRows = await fetchRawListings({ limit: 120 });
   const rotated = rotateListings(mapRows(recentRows, buyerCurrency, rates));
   const listings = rotated.slice(0, 8);
-  const homeRows = recentRows.filter((r) => r.id === listings[0]?.id);
 
-  let featuredRows = await fetchRawListings({ featuredOnly: true, limit: 1 });
-  if (!featuredRows.length) {
-    featuredRows = homeRows.slice(0, 1);
-  }
-
-  const featuredListing = featuredRows.length
-    ? mapListingRow(featuredRows[0], buyerCurrency, rates)
-    : null;
-  const featured = featuredListing ? toFeatured(featuredListing) : null;
+  // Up to MAX_FEATURED listings an admin chose (Admin → Featured listings).
+  // Any empty spot is filled from the rotation, skipping the 8 cards shown below.
+  const chosenRows = await fetchRawListings({ featuredOnly: true, limit: MAX_FEATURED });
+  const chosen = mapRows(chosenRows, buyerCurrency, rates).slice(0, MAX_FEATURED);
+  const taken = new Set(chosen.map((l) => l.id));
+  const shown = new Set(listings.map((l) => l.id));
+  const fillers = [...rotated.slice(8), ...rotated].filter((l) => {
+    if (taken.has(l.id) || (rotated.length > 8 && shown.has(l.id))) return false;
+    taken.add(l.id);
+    return true;
+  });
+  const featured = [...chosen, ...fillers].slice(0, MAX_FEATURED).map(toFeatured);
 
   return { listings, featured, stats, topVerifiedSellers, location };
 }
