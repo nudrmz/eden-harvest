@@ -43,6 +43,7 @@ export interface FeaturedListingDisplay {
   seasonalMonths: number[];
   sellerId: string;
   listingId: string;
+  photoUrl: string | null;
 }
 
 export interface HomeStatsDisplay {

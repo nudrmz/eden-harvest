@@ -188,7 +188,8 @@ function toFeatured(listing: ListingDisplay): FeaturedListingDisplay {
     sellerPrice: listing.sellerPrice,
     seasonalMonths: listing.seasonalMonths,
     sellerId: listing.sellerId ?? listing.id,
-    listingId: listing.id
+    listingId: listing.id,
+    photoUrl: listing.photoUrl ?? null
   };
 }
 

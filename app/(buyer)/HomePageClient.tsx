@@ -316,7 +316,20 @@ export default function HomePageClient({
                 }`}
               >
                 <div className="absolute inset-0 bg-gradient-to-br from-[#1f3f2d] via-[#142c20] to-[#0b140c]" />
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_15%,rgba(245,196,66,0.25),transparent_40%)]" />
+                {featured.photoUrl ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={featured.photoUrl}
+                      alt={featured.productName}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-black/10" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                  </>
+                ) : (
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_15%,rgba(245,196,66,0.25),transparent_40%)]" />
+                )}
                 <div className="relative flex h-full flex-col p-4">
                   <span
                     className="w-fit rounded-full bg-[#F5C4422A] px-2 py-1 text-[length:calc(10px*var(--fs-small))] font-semibold uppercase tracking-wide text-eden-gold"
