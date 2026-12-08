@@ -10,6 +10,10 @@ export async function GET(request: NextRequest) {
   const admin = createAdminClient();
   if (!reference || !admin) return NextResponse.redirect(new URL("/orders", request.url));
   try {
+    if (reference.startsWith("EHB-")) {
+      await confirmPayment(admin, reference);
+      return NextResponse.redirect(new URL(`/orders?paid=${encodeURIComponent(reference)}`, request.url));
+    }
     const order = await confirmPayment(admin, reference);
     if (order) return NextResponse.redirect(new URL(`/orders/${order.id}?paid=1`, request.url));
   } catch (error) {

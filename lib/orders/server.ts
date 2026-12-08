@@ -23,6 +23,8 @@ export interface OrderRow {
   status: string;
   payment_provider: string | null;
   payment_reference: string | null;
+  /** Shared by every order paid together from the basket (one Paystack payment). */
+  checkout_reference?: string | null;
   paid_at: string | null;
   dispatch_due_at: string | null;
   dispatched_at: string | null;
@@ -51,6 +53,10 @@ const now = () => new Date().toISOString();
  * both the browser redirect and the webhook; only the first call changes it.
  */
 export async function confirmPayment(admin: SupabaseClient, reference: string): Promise<OrderRow | null> {
+  if (reference.startsWith("EHB-")) {
+    const orders = await confirmBasketPayment(admin, reference);
+    return orders[0] ?? null;
+  }
   const { data: order } = await admin.from("orders").select("*").eq("payment_reference", reference).maybeSingle();
   if (!order) return null;
   if (order.status !== "pending_payment") return order as OrderRow;
@@ -76,6 +82,40 @@ export async function confirmPayment(admin: SupabaseClient, reference: string): 
     .select("*")
     .maybeSingle();
   return (updated ?? order) as OrderRow;
+}
+
+/**
+ * Basket payments: one Paystack payment covers several orders that share a
+ * checkout_reference. Marks them all paid once the full amount has arrived.
+ */
+export async function confirmBasketPayment(admin: SupabaseClient, reference: string): Promise<OrderRow[]> {
+  const { data } = await admin.from("orders").select("*").eq("checkout_reference", reference);
+  const orders = (data ?? []) as OrderRow[];
+  const pending = orders.filter((o) => o.status === "pending_payment");
+  if (!pending.length) return orders;
+
+  const tx = await verifyTransaction(reference);
+  const due = orders.reduce((sum, o) => sum + Number(o.total), 0);
+  const paidEnough =
+    tx.status === "success" &&
+    orders.every((o) => o.currency === tx.currency) &&
+    fromMinor(tx.amount) + 0.001 >= due;
+  if (!paidEnough) return orders;
+
+  const paidAt = tx.paid_at ?? now();
+  const { data: updated } = await admin
+    .from("orders")
+    .update({
+      status: "paid",
+      paid_at: paidAt,
+      dispatch_due_at: new Date(new Date(paidAt).getTime() + DISPATCH_DAYS * DAY_MS).toISOString(),
+      updated_at: now()
+    })
+    .eq("checkout_reference", reference)
+    .eq("status", "pending_payment")
+    .select("*");
+  const changed = new Map(((updated ?? []) as OrderRow[]).map((o) => [o.id, o]));
+  return orders.map((o) => changed.get(o.id) ?? o);
 }
 
 export async function markDispatched(
@@ -119,9 +159,12 @@ export async function completeOrder(admin: SupabaseClient, orderId: string, by: 
 
 /** Refund the buyer (all or part) through Paystack and close the order. */
 export async function refundOrder(admin: SupabaseClient, order: OrderRow, amount?: number) {
-  if (!order.payment_reference) throw new Error("This order has no payment to refund.");
+  const reference = order.checkout_reference || order.payment_reference;
+  if (!reference) throw new Error("This order has no payment to refund.");
   const refund = amount && amount < Number(order.total) ? roundMoney(amount) : Number(order.total);
-  await refundTransaction(order.payment_reference, refund < Number(order.total) ? refund : undefined);
+  // A basket payment covers several orders, so always name the amount for those.
+  const explicit = refund < Number(order.total) || Boolean(order.checkout_reference);
+  await refundTransaction(reference, explicit ? refund : undefined);
   const partial = refund < Number(order.total);
   const update: Record<string, unknown> = {
     refund_amount: refund,

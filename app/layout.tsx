@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { SiteAnalytics } from "@/components/layout/SiteAnalytics";
 import { GoogleAnalytics } from "@/components/layout/GoogleAnalytics";
 import { Providers } from "@/components/layout/Providers";
+import { BasketFab } from "@/components/basket/BasketFab";
 import { siteUrl } from "@/lib/site";
 import { DEFAULT_DESCRIPTION, SITE_NAME, sharePreview } from "@/lib/seo/share";
 
@@ -70,7 +71,10 @@ export default function RootLayout({
         className={`${plusJakarta.variable} ${dmSans.variable} font-body`}
         suppressHydrationWarning
       >
-        <Providers>{children}</Providers>
+        <Providers>
+          {children}
+          <BasketFab />
+        </Providers>
         <SiteAnalytics />
         <GoogleAnalytics />
       </body>

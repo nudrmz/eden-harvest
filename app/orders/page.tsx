@@ -7,6 +7,8 @@ import { ArrowLeft, ChevronRight, Package } from "lucide-react";
 import { useAuth } from "@/lib/supabase/hooks";
 import { money, when } from "@/lib/orders/format";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/orders/config";
+import { clearBasket } from "@/lib/basket/client";
+import { trackOnce } from "@/lib/analytics/google";
 
 interface OrderSummary {
   id: string;
@@ -21,6 +23,7 @@ interface OrderSummary {
   payout_status: string;
   created_at: string;
   farm_name?: string | null;
+  checkout_reference?: string | null;
 }
 
 const TONE: Record<string, string> = {
@@ -39,6 +42,26 @@ export default function OrdersPage() {
   const [data, setData] = useState<{ isSeller: boolean; bought: OrderSummary[]; sold: OrderSummary[] } | null>(null);
   const [tab, setTab] = useState<"bought" | "sold">("bought");
   const [error, setError] = useState<string | null>(null);
+  const [paidRef, setPaidRef] = useState<string | null>(null);
+
+  // Back from paying for a basket: say so, and empty the basket once it's confirmed paid.
+  useEffect(() => {
+    const ref = new URLSearchParams(window.location.search).get("paid");
+    if (ref?.startsWith("EHB-")) setPaidRef(ref);
+  }, []);
+
+  useEffect(() => {
+    if (!paidRef || !data) return;
+    const paid = data.bought.filter((o) => o.checkout_reference === paidRef && o.status !== "pending_payment");
+    if (!paid.length) return;
+    clearBasket();
+    trackOnce(`purchase:${paidRef}`, "purchase", {
+      transaction_id: paidRef,
+      currency: paid[0].currency,
+      value: paid.reduce((sum, o) => sum + Number(o.total), 0),
+      items: paid.map((o) => ({ item_id: o.id, item_name: o.product_name, quantity: Number(o.quantity) }))
+    });
+  }, [paidRef, data]);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login?redirect=/orders");
@@ -80,6 +103,25 @@ export default function OrdersPage() {
               {t === "bought" ? "My purchases" : `Farm orders${data.sold.length ? ` (${data.sold.length})` : ""}`}
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {paidRef && data ? (
+        <div className="mt-4 rounded-xl border border-[#1D9E75]/50 bg-[#1D9E75]/15 p-3 text-sm">
+          {data.bought.some((o) => o.checkout_reference === paidRef && o.status !== "pending_payment") ? (
+            <>
+              <p className="font-semibold">Payment received – thank you!</p>
+              <p className="mt-0.5 text-[var(--text-secondary)]">
+                Each farm has its own order below. They have 3 days to send your items, and we hold your money until you
+                confirm each one arrived.
+              </p>
+            </>
+          ) : (
+            <p className="text-[var(--text-secondary)]">
+              We&apos;re still confirming your payment. Refresh in a minute; if you weren&apos;t charged, your basket orders
+              won&apos;t appear.
+            </p>
+          )}
         </div>
       ) : null}
 

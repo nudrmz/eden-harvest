@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/supabase/hooks";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
 import { minOrderLabel, priceUnitLabel } from "@/lib/listings/units";
 import { trackEvent } from "@/lib/analytics/google";
+import { AddToBasketButton } from "@/components/basket/AddToBasketButton";
 
 interface ListingDetail {
   id: string;
@@ -336,6 +337,11 @@ export default function ListingDetailPage() {
           >
             <ShoppingBag size={16} /> Buy now
           </Link>
+          <AddToBasketButton
+            listingId={listing.id}
+            unit={listing.unit}
+            minOrder={Number(listing.min_order_quantity) || 1}
+          />
           <p className="mt-2 text-center text-[length:calc(11px*var(--fs-small))] text-white/45">
             Pay securely in the app. Your money is held until you confirm delivery.
           </p>

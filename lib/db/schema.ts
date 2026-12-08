@@ -1,12 +1,13 @@
 /**
  * Database changes the app needs, applied by the admin "Set up database"
  * button (see app/api/admin/db/setup). Every statement is safe to run more
- * than once. Keep supabase/migrations/20261115120000_orders.sql in step.
+ * than once. Keep supabase/migrations/20261115120000_orders.sql and
+ * 20261208100000_basket.sql in step.
  *
  * Tables are only read and written by server routes with the service-role
  * key, so RLS is on with no policies: the browser can't touch them directly.
  */
-export const SCHEMA_VERSION = "2026-11-15-orders-v1";
+export const SCHEMA_VERSION = "2026-12-08-basket-v1";
 
 export const SCHEMA_SQL = `
 create extension if not exists pgcrypto;
@@ -104,4 +105,9 @@ create table if not exists app_schema_versions (
 );
 alter table app_schema_versions enable row level security;
 insert into app_schema_versions(version) values ('${"2026-11-15-orders-v1"}') on conflict do nothing;
+
+-- Basket checkout: orders paid together share one Paystack reference.
+alter table orders add column if not exists checkout_reference text;
+create index if not exists idx_orders_checkout on orders(checkout_reference);
+insert into app_schema_versions(version) values ('${"2026-12-08-basket-v1"}') on conflict do nothing;
 `;

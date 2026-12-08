@@ -115,14 +115,20 @@ export async function GET() {
   if (!user || !admin) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   await sweepOrders(admin).catch(() => undefined);
 
-  const cols =
+  const baseCols =
     "id, order_number, product_name, quantity, unit, total, currency, status, payout_status, seller_payout, created_at, paid_at, dispatched_at, seller_id, buyer_id";
-  const [{ data: bought }, { data: sold }] = await Promise.all([
-    admin.from("orders").select(cols).eq("buyer_id", user.id).neq("status", "pending_payment").order("created_at", { ascending: false }).limit(100),
-    sellerId
-      ? admin.from("orders").select(cols).eq("seller_id", sellerId).not("status", "in", "(pending_payment,cancelled)").order("created_at", { ascending: false }).limit(100)
-      : Promise.resolve({ data: [] })
-  ]);
+  const load = (cols: string) =>
+    Promise.all([
+      admin.from("orders").select(cols).eq("buyer_id", user.id).neq("status", "pending_payment").order("created_at", { ascending: false }).limit(100),
+      sellerId
+        ? admin.from("orders").select(cols).eq("seller_id", sellerId).not("status", "in", "(pending_payment,cancelled)").order("created_at", { ascending: false }).limit(100)
+        : Promise.resolve({ data: [], error: null })
+    ]);
+  // checkout_reference arrives with the basket database update; work without it until then.
+  let [boughtRes, soldRes] = await load(`${baseCols}, checkout_reference`);
+  if (boughtRes.error || soldRes.error) [boughtRes, soldRes] = await load(baseCols);
+  const bought = (boughtRes.data ?? []) as unknown as Record<string, unknown>[];
+  const sold = (soldRes.data ?? []) as unknown as Record<string, unknown>[];
   const sellerIds = [...new Set((bought ?? []).map((o) => o.seller_id as string))];
   const { data: farms } = sellerIds.length
     ? await admin.from("seller_profiles").select("id, farm_name").in("id", sellerIds)
