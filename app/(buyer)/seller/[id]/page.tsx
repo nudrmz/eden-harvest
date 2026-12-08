@@ -102,7 +102,7 @@ export default function SellerProfilePage() {
         .eq("seller_id", profile.id)
         .eq("is_active", true)
         .order("created_at", { ascending: false })
-        .limit(8);
+        .limit(200);
 
       if (!cancelled) {
         setListings((sellerListings as SellerListing[]) ?? []);
