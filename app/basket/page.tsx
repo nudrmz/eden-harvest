@@ -8,7 +8,7 @@ import { money } from "@/lib/orders/format";
 import { pluralise } from "@/lib/listings/units";
 import { trackEvent } from "@/lib/analytics/google";
 import { AFRICAN_STATES_BY_CODE } from "@/lib/data/african-states";
-import { formatKg } from "@/lib/delivery/rates";
+import { formatKg, OUTSIDE_NIGERIA } from "@/lib/delivery/rates";
 import {
   onBasketChange,
   readBasket,
@@ -141,7 +141,13 @@ export default function BasketPage() {
     setBasketQuantity(line.listingId, next);
   }
 
+  const abroad = state === OUTSIDE_NIGERIA;
+
   async function askForPrice(farm: Farm) {
+    if (abroad && askNote.trim().length < 3) {
+      setError("Tell the farm which country and city to deliver to.");
+      return;
+    }
     setAskBusy(true);
     setError(null);
     try {
@@ -151,8 +157,8 @@ export default function BasketPage() {
         body: JSON.stringify({
           sellerId: farm.sellerId,
           state,
-          area: address || null,
-          note: askNote,
+          area: abroad ? askNote : address || null,
+          note: abroad ? (address ? `Address: ${address}` : null) : askNote,
           items: farm.lines.map((l) => ({ listingId: l.listingId, quantity: l.quantity }))
         })
       });
@@ -346,7 +352,7 @@ export default function BasketPage() {
                           value={askNote}
                           onChange={(e) => setAskNote(e.target.value)}
                           maxLength={300}
-                          placeholder="Optional note, e.g. city or when you need it"
+                          placeholder={abroad ? "Country and city, e.g. London, UK (required)" : "Optional note, e.g. city or when you need it"}
                           className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-xs text-[var(--text-primary)]"
                         />
                         <div className="flex gap-2">
@@ -389,9 +395,9 @@ export default function BasketPage() {
             <>
               <section className="mt-5 space-y-4">
                 <div>
-                  <label className={label}>Delivery state in Nigeria</label>
+                  <label className={label}>Delivery state</label>
                   <p className="-mt-0.5 mb-1.5 text-xs text-[var(--text-tertiary)]">
-                    Buying from abroad? Choose the state you&apos;re sending to, e.g. family in Enugu.
+                    Buying from abroad? Choose the Nigerian state you&apos;re sending to, or &ldquo;Outside Nigeria&rdquo; to ask farms for an international price.
                   </p>
                   <select value={state} onChange={(e) => chooseState(e.target.value)} className={field}>
                     <option value="">Choose the delivery state…</option>
@@ -400,6 +406,7 @@ export default function BasketPage() {
                         {s}
                       </option>
                     ))}
+                    <option value={OUTSIDE_NIGERIA}>{OUTSIDE_NIGERIA} (price on request)</option>
                   </select>
                   {quote?.needsState && !state ? (
                     <p className="mt-1 text-xs text-[#FAC775]">Choose the delivery state to see delivery prices.</p>

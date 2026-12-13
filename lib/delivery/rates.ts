@@ -78,6 +78,13 @@ export function unitWeightKg(unit: string | null | undefined): number | null {
   }
 }
 
+/** Picker value for delivery abroad: every farm prices it with a quote. */
+export const OUTSIDE_NIGERIA = "Outside Nigeria";
+
+export function isOutsideNigeria(state: string | null | undefined): boolean {
+  return (state ?? "").trim().toLowerCase() === OUTSIDE_NIGERIA.toLowerCase();
+}
+
 export function sameStateName(a: string | null | undefined, b: string | null | undefined): boolean {
   const clean = (s: string | null | undefined) =>
     (s ?? "")

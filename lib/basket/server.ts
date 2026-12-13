@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CHECKOUT_CURRENCIES, COMMISSION_RATE, newOrderNumber, orderAmounts, roundMoney } from "@/lib/orders/config";
 import { initializeTransaction } from "@/lib/payments/paystack";
-import { parseRates, priceDelivery, sameStateName, unitWeightKg } from "@/lib/delivery/rates";
+import { isOutsideNigeria, parseRates, priceDelivery, sameStateName, unitWeightKg } from "@/lib/delivery/rates";
 import { itemsKey, latestQuotes, quoteIsLive, type DeliveryQuote } from "@/lib/delivery/quotes";
 
 /**
@@ -231,7 +231,44 @@ export async function priceBasket(
 
     const rates = result.ratesSupported ? parseRates(sellerById.get(farm.sellerId)?.delivery_rates) : null;
     let fee = 0;
-    if (!rates) {
+
+    // Can't be priced automatically: use the farm's quote if it still matches.
+    const applyQuote = (reason: string) => {
+      farm.deliveryMode = "unavailable";
+      farm.deliveryDetail = reason;
+      farm.canRequestQuote = result.ratesSupported;
+      const q = quotes.get(farm.sellerId);
+      if (!q) return;
+      const matches = itemsKey(q.items) === itemsKey(farm.lines) && sameStateName(q.buyer_state, buyerState);
+      if (matches && quoteIsLive(q)) {
+        farm.deliveryMode = "quoted";
+        fee = Number(q.amount) || 0;
+        farm.deliveryDetail = `Quoted by ${farm.farmName}`;
+        farm.canRequestQuote = false;
+      } else if (matches && q.status === "requested") {
+        farm.deliveryMode = "quote_requested";
+        farm.deliveryDetail = `Waiting for ${farm.farmName} to send a delivery price.`;
+        farm.canRequestQuote = false;
+      } else if (matches && q.status === "declined") {
+        farm.deliveryDetail = `${farm.farmName} can't deliver this order${q.seller_note ? `: ${q.seller_note}` : "."}`;
+      } else if (matches && q.status === "quoted") {
+        farm.deliveryDetail = `${farm.farmName}'s delivery price has expired. Ask again for a new one.`;
+      } else if (q.status === "quoted" || q.status === "requested") {
+        farm.deliveryDetail = `${reason} Your basket or delivery place has changed since you asked ${farm.farmName} for a price, so ask again.`;
+      }
+      if (matches || q.status !== "declined") {
+        farm.quote = { id: q.id, status: q.status, amount: q.amount, expiresAt: q.expires_at, note: q.seller_note };
+      }
+    };
+
+    if (buyerState && isOutsideNigeria(buyerState)) {
+      // International delivery: every farm prices it themselves.
+      applyQuote(
+        result.ratesSupported
+          ? "Delivery outside Nigeria is priced by the farm."
+          : "Delivery outside Nigeria isn't available yet. Message the farm to arrange it."
+      );
+    } else if (!rates) {
       farm.deliveryMode = "flat";
       fee = flat.fee;
     } else if (!buyerState) {
@@ -245,32 +282,7 @@ export async function priceBasket(
         fee = price.fee;
         farm.deliveryDetail = price.zone === "same" ? `Within ${farm.farmState ?? "the farm's state"}` : `To ${buyerState}`;
       } else {
-        // Can't be priced automatically: use the farm's quote if it still matches.
-        const q = quotes.get(farm.sellerId);
-        const matches =
-          q && itemsKey(q.items) === itemsKey(farm.lines) && sameStateName(q.buyer_state, buyerState);
-        farm.deliveryMode = "unavailable";
-        farm.deliveryDetail = price.reason;
-        farm.canRequestQuote = true;
-        if (q && matches && quoteIsLive(q)) {
-          farm.deliveryMode = "quoted";
-          fee = Number(q.amount) || 0;
-          farm.deliveryDetail = `Quoted by ${farm.farmName}`;
-          farm.canRequestQuote = false;
-        } else if (q && matches && q.status === "requested") {
-          farm.deliveryMode = "quote_requested";
-          farm.deliveryDetail = `Waiting for ${farm.farmName} to send a delivery price.`;
-          farm.canRequestQuote = false;
-        } else if (q && matches && q.status === "declined") {
-          farm.deliveryDetail = `${farm.farmName} can't deliver this order${q.seller_note ? `: ${q.seller_note}` : "."}`;
-        } else if (q && q.status === "quoted" && matches) {
-          farm.deliveryDetail = `${farm.farmName}'s delivery price has expired. Ask again for a new one.`;
-        } else if (q && (q.status === "quoted" || q.status === "requested")) {
-          farm.deliveryDetail = `${price.reason} Your basket or state has changed since you asked ${farm.farmName} for a price, so ask again.`;
-        }
-        if (q && (matches || q.status !== "declined")) {
-          farm.quote = { id: q.id, status: q.status, amount: q.amount, expiresAt: q.expires_at, note: q.seller_note };
-        }
+        applyQuote(price.reason);
       }
     }
 

@@ -10,7 +10,7 @@ import { money } from "@/lib/orders/format";
 import { pluralise } from "@/lib/listings/units";
 import { trackEvent } from "@/lib/analytics/google";
 import { AFRICAN_STATES_BY_CODE } from "@/lib/data/african-states";
-import { formatKg } from "@/lib/delivery/rates";
+import { formatKg, OUTSIDE_NIGERIA } from "@/lib/delivery/rates";
 import { addToBasket } from "@/lib/basket/client";
 
 interface CheckoutListing {
@@ -196,9 +196,9 @@ export default function CheckoutPage() {
           <input value={quantity} onChange={(e) => setQuantity(e.target.value)} type="number" inputMode="decimal" min={minOrder} step="any" className={field} />
         </div>
         <div>
-          <label className={label}>Delivery state in Nigeria</label>
+          <label className={label}>Delivery state</label>
                   <p className="-mt-0.5 mb-1.5 text-xs text-[var(--text-tertiary)]">
-                    Buying from abroad? Choose the state you&apos;re sending to, e.g. family in Enugu.
+                    Buying from abroad? Choose the Nigerian state you&apos;re sending to, or &ldquo;Outside Nigeria&rdquo; to ask farms for an international price.
                   </p>
           <select
             value={state}
@@ -218,6 +218,7 @@ export default function CheckoutPage() {
                 {s}
               </option>
             ))}
+                    <option value={OUTSIDE_NIGERIA}>{OUTSIDE_NIGERIA} (price on request)</option>
           </select>
         </div>
         <div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { orderContext } from "@/lib/orders/auth";
 import { cleanBasketInput, priceBasket } from "@/lib/basket/server";
 import { sendSimpleEmail } from "@/lib/notifications/email";
+import { isOutsideNigeria } from "@/lib/delivery/rates";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,9 @@ export async function POST(request: NextRequest) {
   const note = clean(body.note, 300) || null;
   if (!sellerId) return NextResponse.json({ error: "Missing farm." }, { status: 400 });
   if (!state) return NextResponse.json({ error: "Choose the delivery state first." }, { status: 400 });
+  if (isOutsideNigeria(state) && !area) {
+    return NextResponse.json({ error: "Tell the farm which country and city to deliver to." }, { status: 400 });
+  }
 
   const basket = await priceBasket(admin, cleanBasketInput(body.items), ownSellerId, state, user.id);
   const farm = basket.farms.find((f) => f.sellerId === sellerId);
@@ -74,7 +78,7 @@ export async function POST(request: NextRequest) {
           name: (owner.user?.user_metadata?.full_name as string | undefined) ?? null,
           subject: "A buyer is asking for a delivery price",
           lines: [
-            `A buyer in ${state} wants to order from ${profile.farm_name ?? "your farm"}: ${items}.`,
+            `A buyer ${isOutsideNigeria(state) ? `abroad (${area ?? "country not given"})` : `in ${state}`} wants to order from ${profile.farm_name ?? "your farm"}: ${items}.`,
             "Please send them a delivery price so they can pay. They can't check out until you reply."
           ],
           buttonLabel: "Send a delivery price",

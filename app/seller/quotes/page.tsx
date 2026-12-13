@@ -113,7 +113,7 @@ export default function SellerQuotesPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold">
-                  To {q.buyerState}
+                  {q.buyerState === "Outside Nigeria" ? `Abroad: ${q.buyerArea ?? "country not given"}` : `To ${q.buyerState}`}
                   {farmState && q.buyerState.toLowerCase() === farmState.toLowerCase() ? " (your state)" : ""}
                 </p>
                 <p className="text-xs text-[var(--text-tertiary)]">{when(q.createdAt)}</p>
@@ -133,7 +133,13 @@ export default function SellerQuotesPage() {
             <p className="mt-1 text-xs text-[var(--text-tertiary)]">
               {q.weightKg ? `About ${formatKg(q.weightKg)} in total.` : "Total weight unknown (some items have no size)."}
             </p>
-            {q.buyerArea ? <p className="mt-1 text-xs">Delivery area: {q.buyerArea}</p> : null}
+            {q.buyerArea && q.buyerState !== "Outside Nigeria" ? <p className="mt-1 text-xs">Delivery area: {q.buyerArea}</p> : null}
+            {q.buyerState === "Outside Nigeria" ? (
+              <p className="mt-1 text-xs text-[var(--text-tertiary)]">
+                International delivery: include shipping, packaging and any export paperwork in your price, or say you
+                can&apos;t deliver.
+              </p>
+            ) : null}
             {q.buyerNote ? <p className="mt-1 text-xs">Buyer&apos;s note: {q.buyerNote}</p> : null}
             {q.status === "quoted" ? (
               <p className="mt-2">
