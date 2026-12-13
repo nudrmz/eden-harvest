@@ -196,7 +196,10 @@ export default function CheckoutPage() {
           <input value={quantity} onChange={(e) => setQuantity(e.target.value)} type="number" inputMode="decimal" min={minOrder} step="any" className={field} />
         </div>
         <div>
-          <label className={label}>Your state</label>
+          <label className={label}>Delivery state in Nigeria</label>
+                  <p className="-mt-0.5 mb-1.5 text-xs text-[var(--text-tertiary)]">
+                    Buying from abroad? Choose the state you&apos;re sending to, e.g. family in Enugu.
+                  </p>
           <select
             value={state}
             onChange={(e) => {
@@ -209,7 +212,7 @@ export default function CheckoutPage() {
             }}
             className={field}
           >
-            <option value="">Choose your state…</option>
+            <option value="">Choose the delivery state…</option>
             {STATES.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -295,7 +298,7 @@ export default function CheckoutPage() {
         disabled={busy || needsState || needsPrice}
         className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1D9E75] py-3.5 font-semibold text-white disabled:opacity-60"
       >
-        <Lock size={16} /> {busy ? "Opening secure payment…" : needsState ? "Choose your state to pay" : needsPrice ? "Delivery price needed" : `Pay ${amounts ? money(amounts.total, currency) : ""}`}
+        <Lock size={16} /> {busy ? "Opening secure payment…" : needsState ? "Choose the delivery state to pay" : needsPrice ? "Delivery price needed" : `Pay ${amounts ? money(amounts.total, currency) : ""}`}
       </button>
       <p className="mt-2 text-center text-xs text-[var(--text-tertiary)]">Secure card, bank transfer or USSD payment by Paystack.</p>
     </main>

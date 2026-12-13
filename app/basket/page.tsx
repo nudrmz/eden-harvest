@@ -339,7 +339,7 @@ export default function BasketPage() {
                         Sign in to ask for a price
                       </Link>
                     ) : !state ? (
-                      <p className="font-semibold">Choose your state below first.</p>
+                      <p className="font-semibold">Choose the delivery state below first.</p>
                     ) : asking === farm.sellerId ? (
                       <div className="space-y-2">
                         <input
@@ -389,9 +389,12 @@ export default function BasketPage() {
             <>
               <section className="mt-5 space-y-4">
                 <div>
-                  <label className={label}>Your state</label>
+                  <label className={label}>Delivery state in Nigeria</label>
+                  <p className="-mt-0.5 mb-1.5 text-xs text-[var(--text-tertiary)]">
+                    Buying from abroad? Choose the state you&apos;re sending to, e.g. family in Enugu.
+                  </p>
                   <select value={state} onChange={(e) => chooseState(e.target.value)} className={field}>
-                    <option value="">Choose your state…</option>
+                    <option value="">Choose the delivery state…</option>
                     {STATES.map((s) => (
                       <option key={s} value={s}>
                         {s}
@@ -399,7 +402,7 @@ export default function BasketPage() {
                     ))}
                   </select>
                   {quote?.needsState && !state ? (
-                    <p className="mt-1 text-xs text-[#FAC775]">Choose your state to see delivery prices.</p>
+                    <p className="mt-1 text-xs text-[#FAC775]">Choose the delivery state to see delivery prices.</p>
                   ) : null}
                 </div>
                 <div>
@@ -502,7 +505,7 @@ export default function BasketPage() {
                     : quote?.problems.length
                       ? "Fix the items above to pay"
                       : quote?.needsState
-                        ? "Choose your state to pay"
+                        ? "Choose the delivery state to pay"
                         : quote?.blocked
                           ? "Waiting for a delivery price"
                       : `Pay ${quote ? money(quote.total, quote.currency) : ""}`}

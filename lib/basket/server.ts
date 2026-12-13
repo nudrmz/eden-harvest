@@ -236,7 +236,7 @@ export async function priceBasket(
       fee = flat.fee;
     } else if (!buyerState) {
       farm.deliveryMode = "needs_state";
-      farm.deliveryDetail = "Choose your state to see delivery.";
+      farm.deliveryDetail = "Choose the delivery state to see delivery.";
       result.needsState = true;
     } else {
       const price = priceDelivery(rates, farm.farmState, buyerState, farm.weightKg);
@@ -327,7 +327,7 @@ export async function createCheckout(
   if (basket.problems.length) {
     return { ok: false, status: 400, error: basket.problems[0].message, problems: basket.problems };
   }
-  if (basket.needsState) return { ok: false, status: 400, error: "Choose your state so we can work out delivery." };
+  if (basket.needsState) return { ok: false, status: 400, error: "Choose the delivery state so we can work out delivery." };
   const stuck = basket.farms.find((f) => f.deliveryMode === "unavailable" || f.deliveryMode === "quote_requested");
   if (stuck) {
     return {

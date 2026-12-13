@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
   const area = clean(body.area, 300) || null;
   const note = clean(body.note, 300) || null;
   if (!sellerId) return NextResponse.json({ error: "Missing farm." }, { status: 400 });
-  if (!state) return NextResponse.json({ error: "Choose your state first." }, { status: 400 });
+  if (!state) return NextResponse.json({ error: "Choose the delivery state first." }, { status: 400 });
 
   const basket = await priceBasket(admin, cleanBasketInput(body.items), ownSellerId, state, user.id);
   const farm = basket.farms.find((f) => f.sellerId === sellerId);
