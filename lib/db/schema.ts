@@ -2,12 +2,12 @@
  * Database changes the app needs, applied by the admin "Set up database"
  * button (see app/api/admin/db/setup). Every statement is safe to run more
  * than once. Keep supabase/migrations/20261115120000_orders.sql and
- * 20261208100000_basket.sql in step.
+ * 20261208100000_basket.sql and 20261213100000_delivery.sql in step.
  *
  * Tables are only read and written by server routes with the service-role
  * key, so RLS is on with no policies: the browser can't touch them directly.
  */
-export const SCHEMA_VERSION = "2026-12-08-basket-v1";
+export const SCHEMA_VERSION = "2026-12-13-delivery-v1";
 
 export const SCHEMA_SQL = `
 create extension if not exists pgcrypto;
@@ -110,4 +110,34 @@ insert into app_schema_versions(version) values ('${"2026-11-15-orders-v1"}') on
 alter table orders add column if not exists checkout_reference text;
 create index if not exists idx_orders_checkout on orders(checkout_reference);
 insert into app_schema_versions(version) values ('${"2026-12-08-basket-v1"}') on conflict do nothing;
+
+-- Delivery by state and weight: each farm's rate card, and the buyer's state.
+alter table seller_profiles add column if not exists delivery_rates jsonb;
+alter table orders add column if not exists delivery_state text;
+
+-- Delivery quotes: when a farm's delivery can't be priced automatically, the
+-- buyer sends their items and the farmer replies with a price before paying.
+create table if not exists delivery_quotes (
+  id uuid primary key default gen_random_uuid(),
+  buyer_id uuid not null,
+  seller_id uuid not null references seller_profiles(id) on delete cascade,
+  buyer_state text not null,
+  buyer_area text,
+  buyer_note text,
+  items jsonb not null,
+  weight_kg numeric(12,3),
+  status text not null default 'requested',
+  amount numeric(14,2),
+  currency text not null default 'NGN',
+  seller_note text,
+  quoted_at timestamptz,
+  expires_at timestamptz,
+  checkout_reference text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_delivery_quotes_seller on delivery_quotes(seller_id, status);
+create index if not exists idx_delivery_quotes_buyer on delivery_quotes(buyer_id, seller_id);
+alter table delivery_quotes enable row level security;
+insert into app_schema_versions(version) values ('${"2026-12-13-delivery-v1"}') on conflict do nothing;
 `;

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
 import type { StockStatus } from "@/lib/types/listing";
@@ -397,7 +398,7 @@ export function ListingForm({
               </select>
             </div>
             <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-              Helps buyers compare prices. Shown as &ldquo;/{form.unit}
+              Helps buyers compare prices and lets the app work out delivery by weight. Shown as &ldquo;/{form.unit}
               {form.unit_size ? ` (${form.unit_size} ${form.unit_size_measure})` : " (50 kg)"}&rdquo;.
             </p>
           </div>
@@ -427,7 +428,11 @@ export function ListingForm({
             className={`${field} mt-2`}
           />
           <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-            You arrange delivery. Buyers pay this fee at checkout along with the price.
+            You arrange delivery. Once you set{" "}
+            <Link href="/seller/delivery" className="font-semibold text-eden-gold underline">
+              delivery prices
+            </Link>{" "}
+            by state and weight, those are used instead of this flat fee.
           </p>
         </div>
 

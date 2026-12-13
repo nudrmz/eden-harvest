@@ -204,6 +204,14 @@ export default function SellerDashboardPage() {
             Payout account
             <span className={`mt-0.5 block text-xs font-normal ${textTertiary}`}>Where we pay you</span>
           </Link>
+          <Link href="/seller/delivery" className={`${glass} p-3 text-sm font-semibold ${textPrimary}`}>
+            Delivery prices
+            <span className={`mt-0.5 block text-xs font-normal ${textTertiary}`}>By state and weight</span>
+          </Link>
+          <Link href="/seller/quotes" className={`${glass} p-3 text-sm font-semibold ${textPrimary}`}>
+            Delivery requests
+            <span className={`mt-0.5 block text-xs font-normal ${textTertiary}`}>Buyers asking for a price</span>
+          </Link>
         </section>
 
         <Link

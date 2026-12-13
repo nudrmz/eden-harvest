@@ -7,6 +7,8 @@ import { useAuth } from "@/lib/supabase/hooks";
 import { money } from "@/lib/orders/format";
 import { pluralise } from "@/lib/listings/units";
 import { trackEvent } from "@/lib/analytics/google";
+import { AFRICAN_STATES_BY_CODE } from "@/lib/data/african-states";
+import { formatKg } from "@/lib/delivery/rates";
 import {
   onBasketChange,
   readBasket,
@@ -29,10 +31,16 @@ interface Line {
 interface Farm {
   sellerId: string;
   farmName: string;
+  farmState: string | null;
   deliveryNote: string | null;
   lines: Line[];
   produce: number;
   delivery: number;
+  deliveryMode: "fixed" | "flat" | "quoted" | "unavailable" | "quote_requested" | "needs_state";
+  deliveryDetail: string | null;
+  weightKg: number | null;
+  canRequestQuote: boolean;
+  quote: { id: string; status: string; amount: number | null; expiresAt: string | null; note: string | null } | null;
 }
 interface Problem {
   listingId: string;
@@ -46,7 +54,12 @@ interface Quote {
   produce: number;
   delivery: number;
   total: number;
+  needsState: boolean;
+  blocked: boolean;
 }
+
+const STATES = [...(AFRICAN_STATES_BY_CODE.NG ?? [])].sort((a, b) => a.localeCompare(b));
+const STATE_KEY = "eh-delivery-state";
 
 const field = "eden-field-input !px-4 !py-3 !text-base";
 const label = "mb-1 block text-sm font-medium text-[var(--text-secondary)]";
@@ -60,6 +73,27 @@ export default function BasketPage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [note, setNote] = useState("");
+  const [state, setState] = useState("");
+  const [asking, setAsking] = useState<string | null>(null);
+  const [askNote, setAskNote] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
+
+  useEffect(() => {
+    try {
+      setState(window.localStorage.getItem(STATE_KEY) ?? "");
+    } catch {
+      // storage blocked
+    }
+  }, []);
+
+  function chooseState(next: string) {
+    setState(next);
+    try {
+      window.localStorage.setItem(STATE_KEY, next);
+    } catch {
+      // storage blocked
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,7 +103,7 @@ export default function BasketPage() {
     return onBasketChange(sync);
   }, []);
 
-  const refreshQuote = useCallback(async (basket: BasketItem[]) => {
+  const refreshQuote = useCallback(async (basket: BasketItem[], buyerState: string) => {
     if (!basket.length) {
       setQuote(null);
       return;
@@ -79,7 +113,7 @@ export default function BasketPage() {
       const res = await fetch("/api/basket/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: basket })
+        body: JSON.stringify({ items: basket, state: buyerState })
       });
       const body = (await res.json()) as Quote & { error?: string };
       if (!res.ok) throw new Error(body.error ?? "Couldn't load your basket.");
@@ -92,8 +126,8 @@ export default function BasketPage() {
   }, []);
 
   useEffect(() => {
-    if (items) void refreshQuote(items);
-  }, [items, refreshQuote]);
+    if (items) void refreshQuote(items, state);
+  }, [items, state, refreshQuote]);
 
   useEffect(() => {
     if (user?.full_name && !name) setName(user.full_name);
@@ -105,6 +139,33 @@ export default function BasketPage() {
     const next = Math.round((line.quantity + direction * step) * 1000) / 1000;
     if (next < line.minOrder) return;
     setBasketQuantity(line.listingId, next);
+  }
+
+  async function askForPrice(farm: Farm) {
+    setAskBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/delivery-quotes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sellerId: farm.sellerId,
+          state,
+          area: address || null,
+          note: askNote,
+          items: farm.lines.map((l) => ({ listingId: l.listingId, quantity: l.quantity }))
+        })
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Couldn't send the request.");
+      setAsking(null);
+      setAskNote("");
+      if (items) await refreshQuote(items, state);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send the request.");
+    } finally {
+      setAskBusy(false);
+    }
   }
 
   async function pay() {
@@ -121,7 +182,7 @@ export default function BasketPage() {
       const res = await fetch("/api/basket/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, deliveryName: name, deliveryPhone: phone, deliveryAddress: address, note })
+        body: JSON.stringify({ items, state, deliveryName: name, deliveryPhone: phone, deliveryAddress: address, note })
       });
       const body = (await res.json()) as { paymentUrl?: string; error?: string; problems?: Problem[] };
       if (!res.ok || !body.paymentUrl) {
@@ -140,7 +201,7 @@ export default function BasketPage() {
     (p) => !quote?.farms.some((f) => f.lines.some((l) => l.listingId === p.listingId))
   );
   const lineCount = quote?.farms.reduce((n, f) => n + f.lines.length, 0) ?? 0;
-  const canPay = Boolean(quote && lineCount > 0 && quote.problems.length === 0 && !quoting);
+  const canPay = Boolean(quote && lineCount > 0 && quote.problems.length === 0 && !quote.blocked && !quoting);
 
   return (
     <main className="app-shell mx-auto min-h-screen w-full max-w-md px-4 pb-16 pt-6 text-[var(--text-primary)]">
@@ -235,10 +296,89 @@ export default function BasketPage() {
                   );
                 })}
               </ul>
-              <div className="flex justify-between border-t border-white/10 pt-2 text-xs text-[var(--text-secondary)]">
-                <span>Delivery from {farm.farmName}</span>
-                <span>{farm.delivery ? money(farm.delivery, quote.currency) : "Included"}</span>
+              <div className="flex justify-between gap-3 border-t border-white/10 pt-2 text-xs text-[var(--text-secondary)]">
+                <span>
+                  Delivery from {farm.farmName}
+                  {farm.weightKg ? ` · ${formatKg(farm.weightKg)}` : ""}
+                  {(farm.deliveryMode === "fixed" || farm.deliveryMode === "quoted") && farm.deliveryDetail
+                    ? ` · ${farm.deliveryDetail}`
+                    : ""}
+                </span>
+                <span className="shrink-0 font-semibold">
+                  {farm.deliveryMode === "unavailable"
+                    ? "Price needed"
+                    : farm.deliveryMode === "quote_requested"
+                      ? "Waiting for farm"
+                      : farm.deliveryMode === "needs_state"
+                        ? "Choose state"
+                        : farm.delivery
+                          ? money(farm.delivery, quote.currency)
+                          : "Included"}
+                </span>
               </div>
+              {farm.deliveryMode === "quoted" && farm.quote ? (
+                <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">
+                  {farm.quote.note ? `${farm.quote.note} · ` : ""}
+                  {farm.quote.expiresAt ? `Price held until ${new Date(farm.quote.expiresAt).toLocaleDateString()}` : ""}
+                </p>
+              ) : null}
+              {farm.deliveryMode === "quote_requested" ? (
+                <p className="mt-1 rounded-lg bg-[#FAC77514] px-2 py-1.5 text-[11px] text-[#FAC775]">
+                  {farm.deliveryDetail} We&apos;ll email you when it arrives. You haven&apos;t paid anything yet.
+                </p>
+              ) : null}
+              {farm.deliveryMode === "unavailable" ? (
+                <div className="mt-1 space-y-2 rounded-lg bg-[#FAC77514] px-2.5 py-2 text-[11px] text-[#FAC775]">
+                  <p>
+                    {farm.deliveryDetail}
+                    {farm.canRequestQuote ? " Ask the farm for a delivery price; you pay nothing until they reply." : ""}
+                  </p>
+                  {farm.canRequestQuote ? (
+                    !user ? (
+                      <Link href="/login?redirect=/basket" className="font-semibold underline">
+                        Sign in to ask for a price
+                      </Link>
+                    ) : !state ? (
+                      <p className="font-semibold">Choose your state below first.</p>
+                    ) : asking === farm.sellerId ? (
+                      <div className="space-y-2">
+                        <input
+                          value={askNote}
+                          onChange={(e) => setAskNote(e.target.value)}
+                          maxLength={300}
+                          placeholder="Optional note, e.g. city or when you need it"
+                          className="w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-xs text-[var(--text-primary)]"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={askBusy}
+                            onClick={() => void askForPrice(farm)}
+                            className="flex-1 rounded-lg bg-[#1D9E75] py-2 text-xs font-semibold text-white disabled:opacity-60"
+                          >
+                            {askBusy ? "Sending…" : `Send to ${farm.farmName}`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAsking(null)}
+                            className="rounded-lg border border-white/15 px-3 py-2 text-xs text-[var(--text-secondary)]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAsking(farm.sellerId)}
+                        className="rounded-lg border border-[#FAC775]/60 px-3 py-1.5 text-xs font-semibold"
+                      >
+                        Ask {farm.farmName} for a delivery price
+                      </button>
+                    )
+                  ) : null}
+                </div>
+              ) : null}
               {farm.deliveryNote ? (
                 <p className="mt-1 text-[11px] text-[var(--text-tertiary)]">{farm.deliveryNote}</p>
               ) : null}
@@ -248,6 +388,20 @@ export default function BasketPage() {
           {lineCount > 0 ? (
             <>
               <section className="mt-5 space-y-4">
+                <div>
+                  <label className={label}>Your state</label>
+                  <select value={state} onChange={(e) => chooseState(e.target.value)} className={field}>
+                    <option value="">Choose your state…</option>
+                    {STATES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  {quote?.needsState && !state ? (
+                    <p className="mt-1 text-xs text-[#FAC775]">Choose your state to see delivery prices.</p>
+                  ) : null}
+                </div>
                 <div>
                   <label className={label}>Full name for delivery</label>
                   <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={field} />
@@ -292,7 +446,15 @@ export default function BasketPage() {
                     <span className="text-[var(--text-secondary)]">
                       Delivery{quote.farms.length > 1 ? ` (${quote.farms.length} farms)` : ""}
                     </span>
-                    <span>{quote.delivery ? money(quote.delivery, quote.currency) : "Included"}</span>
+                    <span>
+                      {quote.needsState
+                        ? "Choose state"
+                        : quote.blocked
+                          ? "Waiting on a price"
+                          : quote.delivery
+                            ? money(quote.delivery, quote.currency)
+                            : "Included"}
+                    </span>
                   </div>
                   <div className="flex justify-between border-t border-white/10 pt-2 text-base font-bold">
                     <span>Total</span>
@@ -339,6 +501,10 @@ export default function BasketPage() {
                     ? "Opening secure payment…"
                     : quote?.problems.length
                       ? "Fix the items above to pay"
+                      : quote?.needsState
+                        ? "Choose your state to pay"
+                        : quote?.blocked
+                          ? "Waiting for a delivery price"
                       : `Pay ${quote ? money(quote.total, quote.currency) : ""}`}
                 </button>
               )}

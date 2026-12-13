@@ -7,9 +7,11 @@ import { ArrowLeft, Lock, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/supabase/hooks";
 import { money } from "@/lib/orders/format";
-import { orderAmounts } from "@/lib/orders/config";
 import { pluralise } from "@/lib/listings/units";
 import { trackEvent } from "@/lib/analytics/google";
+import { AFRICAN_STATES_BY_CODE } from "@/lib/data/african-states";
+import { formatKg } from "@/lib/delivery/rates";
+import { addToBasket } from "@/lib/basket/client";
 
 interface CheckoutListing {
   id: string;
@@ -23,6 +25,17 @@ interface CheckoutListing {
   photo_url: string | null;
   seller_id: string;
 }
+
+interface FarmQuote {
+  produce: number;
+  delivery: number;
+  deliveryMode: "fixed" | "flat" | "quoted" | "unavailable" | "quote_requested" | "needs_state";
+  deliveryDetail: string | null;
+  weightKg: number | null;
+}
+
+const STATES = [...(AFRICAN_STATES_BY_CODE.NG ?? [])].sort((a, b) => a.localeCompare(b));
+const STATE_KEY = "eh-delivery-state";
 
 const field = "eden-field-input !px-4 !py-3 !text-base";
 const label = "mb-1 block text-sm font-medium text-[var(--text-secondary)]";
@@ -39,6 +52,16 @@ export default function CheckoutPage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [note, setNote] = useState("");
+  const [state, setState] = useState("");
+  const [farmQuote, setFarmQuote] = useState<FarmQuote | null>(null);
+
+  useEffect(() => {
+    try {
+      setState(window.localStorage.getItem(STATE_KEY) ?? "");
+    } catch {
+      // storage blocked
+    }
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,10 +95,30 @@ export default function CheckoutPage() {
 
   const qty = Number(quantity);
   const minOrder = Number(listing?.min_order_quantity) || 1;
-  const amounts = useMemo(
-    () => (listing ? orderAmounts(Number(listing.price_local), Number.isFinite(qty) ? qty : 0, Number(listing.delivery_fee) || 0) : null),
-    [listing, qty]
-  );
+  // Delivery depends on the buyer's state and the parcel's weight: priced on the server.
+  useEffect(() => {
+    if (!listing || !Number.isFinite(qty) || qty <= 0) return;
+    const t = window.setTimeout(() => {
+      void fetch("/api/basket/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [{ listingId: listing.id, quantity: qty }], state })
+      })
+        .then((r) => r.json())
+        .then((b: { farms?: FarmQuote[] }) => setFarmQuote(b.farms?.[0] ?? null))
+        .catch(() => setFarmQuote(null));
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [listing, qty, state]);
+
+  const amounts = useMemo(() => {
+    if (!listing) return null;
+    const subtotal = Math.round(Number(listing.price_local) * (Number.isFinite(qty) ? qty : 0) * 100) / 100;
+    const delivery = farmQuote ? farmQuote.delivery : 0;
+    return { subtotal, delivery, total: Math.round((subtotal + delivery) * 100) / 100 };
+  }, [listing, qty, farmQuote]);
+  const needsState = farmQuote?.deliveryMode === "needs_state";
+  const needsPrice = farmQuote?.deliveryMode === "unavailable" || farmQuote?.deliveryMode === "quote_requested";
   const currency = listing?.price_currency_code ?? "NGN";
 
   async function pay() {
@@ -95,7 +138,7 @@ export default function CheckoutPage() {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ listingId, quantity: qty, deliveryName: name, deliveryPhone: phone, deliveryAddress: address, note })
+        body: JSON.stringify({ listingId, quantity: qty, state, deliveryName: name, deliveryPhone: phone, deliveryAddress: address, note })
       });
       const body = (await res.json()) as { paymentUrl?: string; error?: string };
       if (!res.ok || !body.paymentUrl) throw new Error(body.error ?? "Couldn't start payment.");
@@ -153,6 +196,28 @@ export default function CheckoutPage() {
           <input value={quantity} onChange={(e) => setQuantity(e.target.value)} type="number" inputMode="decimal" min={minOrder} step="any" className={field} />
         </div>
         <div>
+          <label className={label}>Your state</label>
+          <select
+            value={state}
+            onChange={(e) => {
+              setState(e.target.value);
+              try {
+                window.localStorage.setItem(STATE_KEY, e.target.value);
+              } catch {
+                // storage blocked
+              }
+            }}
+            className={field}
+          >
+            <option value="">Choose your state…</option>
+            {STATES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
           <label className={label}>Full name for delivery</label>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={field} />
         </div>
@@ -175,9 +240,39 @@ export default function CheckoutPage() {
         <section className="glass-card mt-5 space-y-2 p-4 text-sm">
           <div className="flex justify-between"><span className="text-[var(--text-secondary)]">Produce</span><span>{money(amounts.subtotal, currency)}</span></div>
           <div className="flex justify-between">
-            <span className="text-[var(--text-secondary)]">Delivery</span>
-            <span>{amounts.delivery ? money(amounts.delivery, currency) : "Included"}</span>
+            <span className="text-[var(--text-secondary)]">
+              Delivery
+              {farmQuote?.weightKg ? ` · ${formatKg(farmQuote.weightKg)}` : ""}
+              {farmQuote?.deliveryMode === "fixed" && farmQuote.deliveryDetail ? ` · ${farmQuote.deliveryDetail}` : ""}
+            </span>
+            <span>
+              {needsState
+                ? "Choose state"
+                : needsPrice
+                  ? "Price needed"
+                  : amounts.delivery
+                    ? money(amounts.delivery, currency)
+                    : "Included"}
+            </span>
           </div>
+          {needsPrice ? (
+            <div className="space-y-2 rounded-lg bg-[#FAC77514] px-2.5 py-2 text-[11px] text-[#FAC775]">
+              <p>
+                {farmQuote?.deliveryDetail} Add it to your basket and ask {farm || "the farm"} for a delivery price; you pay
+                nothing until they reply.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (listing && Number.isFinite(qty) && qty > 0) addToBasket(listing.id, qty);
+                  router.push("/basket");
+                }}
+                className="rounded-lg border border-[#FAC775]/60 px-3 py-1.5 text-xs font-semibold"
+              >
+                Add to basket &amp; ask for a price
+              </button>
+            </div>
+          ) : null}
           <div className="flex justify-between border-t border-white/10 pt-2 text-base font-bold">
             <span>Total</span><span className="text-eden-gold">{money(amounts.total, currency)}</span>
           </div>
@@ -197,10 +292,10 @@ export default function CheckoutPage() {
       <button
         type="button"
         onClick={() => void pay()}
-        disabled={busy}
+        disabled={busy || needsState || needsPrice}
         className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1D9E75] py-3.5 font-semibold text-white disabled:opacity-60"
       >
-        <Lock size={16} /> {busy ? "Opening secure payment…" : `Pay ${amounts ? money(amounts.total, currency) : ""}`}
+        <Lock size={16} /> {busy ? "Opening secure payment…" : needsState ? "Choose your state to pay" : needsPrice ? "Delivery price needed" : `Pay ${amounts ? money(amounts.total, currency) : ""}`}
       </button>
       <p className="mt-2 text-center text-xs text-[var(--text-tertiary)]">Secure card, bank transfer or USSD payment by Paystack.</p>
     </main>

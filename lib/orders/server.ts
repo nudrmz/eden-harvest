@@ -114,6 +114,15 @@ export async function confirmBasketPayment(admin: SupabaseClient, reference: str
     .eq("checkout_reference", reference)
     .eq("status", "pending_payment")
     .select("*");
+  // Delivery quotes used for this basket are now spent.
+  await admin
+    .from("delivery_quotes")
+    .update({ status: "accepted", updated_at: now() })
+    .eq("checkout_reference", reference)
+    .then(
+      () => undefined,
+      () => undefined
+    );
   const changed = new Map(((updated ?? []) as OrderRow[]).map((o) => [o.id, o]));
   return orders.map((o) => changed.get(o.id) ?? o);
 }

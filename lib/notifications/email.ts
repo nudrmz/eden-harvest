@@ -154,3 +154,60 @@ export async function sendNewMessageEmail(params: NewMessageEmail): Promise<bool
     return false;
   }
 }
+
+/**
+ * A short transactional email with one button (delivery quote requests and
+ * replies). Returns false when email isn't configured.
+ */
+export async function sendSimpleEmail(params: {
+  to: string;
+  name: string | null;
+  subject: string;
+  lines: string[];
+  buttonLabel: string;
+  path: string;
+}): Promise<boolean> {
+  const resend = getResend();
+  if (!resend) return false;
+  const site = siteUrl();
+  const link = `${site}${params.path}`;
+  const firstName = params.name?.trim().split(" ")[0];
+  const greeting = firstName ? `Hi ${firstName},` : "Hi,";
+  const body = params.lines
+    .map((l) => `<p style="margin:0 0 10px;font-size:15px;line-height:1.6;color:#3d4a43;">${escapeHtml(l)}</p>`)
+    .join("");
+  const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtml(params.subject)}</title></head>
+<body style="margin:0;padding:0;background:#f3f5f2;font-family:Arial,Helvetica,sans-serif;color:#1f2a24;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f2;padding:32px 16px;"><tr><td align="center">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;">
+      <tr><td align="center" style="background:#0f2a1e;padding:24px;">
+        <img src="${site}/icons/icon-192.png" width="56" height="56" alt="Eden Harvest" style="display:block;border:0;border-radius:50%;" />
+        <p style="margin:10px 0 0;font-size:17px;font-weight:bold;color:#ffffff;letter-spacing:0.5px;">Eden Harvest</p>
+      </td></tr>
+      <tr><td style="padding:28px 32px 8px;">
+        <p style="margin:0 0 10px;font-size:15px;line-height:1.6;color:#3d4a43;">${escapeHtml(greeting)}</p>
+        ${body}
+      </td></tr>
+      <tr><td align="center" style="padding:12px 32px 28px;">
+        <a href="${link}" style="display:inline-block;background:#1D9E75;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 32px;border-radius:12px;">${escapeHtml(params.buttonLabel)}</a>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`;
+  const text = [greeting, "", ...params.lines, "", `${params.buttonLabel}: ${link}`].join("\n");
+  try {
+    const { error } = await resend.emails.send({
+      from: process.env.NOTIFICATIONS_FROM_EMAIL?.trim() || DEFAULT_FROM,
+      to: params.to,
+      subject: params.subject,
+      text,
+      html
+    });
+    if (error) console.error("simple email failed:", error.message);
+    return !error;
+  } catch (err) {
+    console.error("simple email failed:", err instanceof Error ? err.message : err);
+    return false;
+  }
+}
